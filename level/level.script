@@ -1,0 +1,21 @@
+local B = require "scripts.basics"
+local C = require "scripts.config"
+local M = require("scripts.manager")
+local grid_manager = require "scripts.grid_manager"
+
+function init(self)
+    msg.post(".", "acquire_input_focus")
+    
+    -- Initialize the grid with balls
+    grid_manager.init_grid(self)
+end
+
+function on_input(self, action_id, action)
+    -- Handle grid input (touch/click and drag)
+    grid_manager.handle_input(self, action_id, action)
+end
+
+function update(self, dt)
+    -- Draw grid lines for development
+    grid_manager.draw_grid()
+end

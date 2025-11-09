@@ -1,0 +1,44 @@
+[bootstrap]
+main_collection = /main/main.collectionc
+
+[script]
+shared_state = 1
+
+[display]
+width = 640
+height = 900
+high_dpi = 1
+resizable = 0
+fullscreen = 0
+stretch = fit
+
+[android]
+input_method = HiddenInputField
+
+[html5]
+scale_mode = fit
+show_made_with_defold = 0
+show_fullscreen_button = 0
+show_console_banner = 0
+
+[project]
+title = 3match
+
+[collectionfactory]
+max_count = 1000
+
+[collection_proxy]
+max_count = 80
+
+[factory]
+max_count = 1000
+
+[sprite]
+max_count = 1000
+
+[ios]
+bundle_identifier = angelraver.test
+
+[particle_fx]
+max_count = 1024
+max_emitter_count = 1024

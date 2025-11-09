@@ -1,0 +1,43 @@
+images {
+  image: "/assets/img/done.png"
+}
+images {
+  image: "/assets/img/logo.png"
+}
+images {
+  image: "/assets/img/frame_back.png"
+}
+images {
+  image: "/assets/img/background.png"
+}
+images {
+  image: "/assets/img/balls/ball_1.png"
+}
+images {
+  image: "/assets/img/balls/ball_2.png"
+}
+images {
+  image: "/assets/img/balls/ball_3.png"
+}
+images {
+  image: "/assets/img/balls/ball_4.png"
+}
+images {
+  image: "/assets/img/balls/ball_5.png"
+}
+images {
+  image: "/assets/img/balls/ball_6.png"
+}
+images {
+  image: "/assets/img/balls/ball_7.png"
+}
+images {
+  image: "/assets/img/balls/ball_8.png"
+}
+images {
+  image: "/assets/img/balls/ball_9.png"
+}
+images {
+  image: "/assets/img/balls/ball_10.png"
+}
+extrude_borders: 2
