@@ -2,14 +2,17 @@
 local M = {}
 
 -- Constants
-M.GRID_SIZE = 8
 M.CELL_SIZE = 75
-M.GRID_WIDTH = M.GRID_SIZE * M.CELL_SIZE -- 600px
-M.GRID_HEIGHT = M.GRID_SIZE * M.CELL_SIZE -- 600px
+M.DISPLAY_WIDTH = 640
+M.DISPLAY_HEIGHT = 900
 
--- Calculate grid offset to center it (640x900 display)
-M.GRID_OFFSET_X = (640 - M.GRID_WIDTH) / 2 -- 20px
-M.GRID_OFFSET_Y = (900 - M.GRID_HEIGHT) / 2 -- 150px
+-- Current grid configuration (set dynamically)
+M.grid_cols = 8
+M.grid_rows = 8
+M.grid_width = 0
+M.grid_height = 0
+M.grid_offset_x = 0
+M.grid_offset_y = 0
 
 -- Ball factories
 M.BALL_FACTORIES = {
@@ -37,16 +40,30 @@ M.DIRECTIONS = {
     right_down = {x = 1, y = -1}
 }
 
--- Initialize grid
-function M.init_grid(self)
+-- Set grid size and recalculate dimensions
+function M.set_grid_size(cols, rows)
+    M.grid_cols = cols
+    M.grid_rows = rows
+    M.grid_width = cols * M.CELL_SIZE
+    M.grid_height = rows * M.CELL_SIZE
+    M.grid_offset_x = (M.DISPLAY_WIDTH - M.grid_width) / 2
+    M.grid_offset_y = (M.DISPLAY_HEIGHT - M.grid_height) / 2
+end
+
+-- Initialize grid with specified dimensions and ball types
+function M.init_grid(self, cols, rows, ball_types)
+    -- Set grid dimensions
+    M.set_grid_size(cols, rows)
+    
     self.grid = {}
     self.selected_ball = nil
     self.touch_start = nil
+    self.available_balls = ball_types or { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }
     
     -- Create grid data structure
-    for y = 1, M.GRID_SIZE do
+    for y = 1, M.grid_rows do
         self.grid[y] = {}
-        for x = 1, M.GRID_SIZE do
+        for x = 1, M.grid_cols do
             self.grid[y][x] = {
                 id = nil,
                 ball_type = nil,
@@ -60,11 +77,13 @@ function M.init_grid(self)
     M.spawn_balls(self)
 end
 
--- Spawn random balls in the grid
+-- Spawn random balls in the grid using available ball types
 function M.spawn_balls(self)
-    for y = 1, M.GRID_SIZE do
-        for x = 1, M.GRID_SIZE do
-            local ball_type = math.random(1, #M.BALL_FACTORIES)
+    for y = 1, M.grid_rows do
+        for x = 1, M.grid_cols do
+            -- Pick a random ball type from available balls
+            local random_index = math.random(1, #self.available_balls)
+            local ball_type = self.available_balls[random_index]
             local factory_url = M.BALL_FACTORIES[ball_type]
             
             local pos = M.grid_to_world(x, y)
@@ -78,17 +97,17 @@ end
 
 -- Convert grid coordinates to world coordinates
 function M.grid_to_world(x, y)
-    local world_x = M.GRID_OFFSET_X + (x - 0.5) * M.CELL_SIZE
-    local world_y = M.GRID_OFFSET_Y + (y - 0.5) * M.CELL_SIZE
+    local world_x = M.grid_offset_x + (x - 0.5) * M.CELL_SIZE
+    local world_y = M.grid_offset_y + (y - 0.5) * M.CELL_SIZE
     return vmath.vector3(world_x, world_y, 0)
 end
 
 -- Convert world coordinates to grid coordinates
 function M.world_to_grid(world_x, world_y)
-    local grid_x = math.floor((world_x - M.GRID_OFFSET_X) / M.CELL_SIZE) + 1
-    local grid_y = math.floor((world_y - M.GRID_OFFSET_Y) / M.CELL_SIZE) + 1
+    local grid_x = math.floor((world_x - M.grid_offset_x) / M.CELL_SIZE) + 1
+    local grid_y = math.floor((world_y - M.grid_offset_y) / M.CELL_SIZE) + 1
     
-    if grid_x < 1 or grid_x > M.GRID_SIZE or grid_y < 1 or grid_y > M.GRID_SIZE then
+    if grid_x < 1 or grid_x > M.grid_cols or grid_y < 1 or grid_y > M.grid_rows then
         return nil, nil
     end
     
@@ -136,7 +155,7 @@ end
 
 -- Check if a grid position is valid
 function M.is_valid_position(x, y)
-    return x >= 1 and x <= M.GRID_SIZE and y >= 1 and y <= M.GRID_SIZE
+    return x >= 1 and x <= M.grid_cols and y >= 1 and y <= M.grid_rows
 end
 
 -- Swap two balls in the grid
@@ -204,18 +223,18 @@ end
 -- Draw grid lines for development
 function M.draw_grid()
     -- Draw vertical lines
-    for x = 0, M.GRID_SIZE do
-        local world_x = M.GRID_OFFSET_X + x * M.CELL_SIZE
-        local start_pos = vmath.vector3(world_x, M.GRID_OFFSET_Y, 0)
-        local end_pos = vmath.vector3(world_x, M.GRID_OFFSET_Y + M.GRID_HEIGHT, 0)
+    for x = 0, M.grid_cols do
+        local world_x = M.grid_offset_x + x * M.CELL_SIZE
+        local start_pos = vmath.vector3(world_x, M.grid_offset_y, 0)
+        local end_pos = vmath.vector3(world_x, M.grid_offset_y + M.grid_height, 0)
         msg.post("@render:", "draw_line", {start_point = start_pos, end_point = end_pos, color = vmath.vector4(1, 1, 1, 0.3)})
     end
     
     -- Draw horizontal lines
-    for y = 0, M.GRID_SIZE do
-        local world_y = M.GRID_OFFSET_Y + y * M.CELL_SIZE
-        local start_pos = vmath.vector3(M.GRID_OFFSET_X, world_y, 0)
-        local end_pos = vmath.vector3(M.GRID_OFFSET_X + M.GRID_WIDTH, world_y, 0)
+    for y = 0, M.grid_rows do
+        local world_y = M.grid_offset_y + y * M.CELL_SIZE
+        local start_pos = vmath.vector3(M.grid_offset_x, world_y, 0)
+        local end_pos = vmath.vector3(M.grid_offset_x + M.grid_width, world_y, 0)
         msg.post("@render:", "draw_line", {start_point = start_pos, end_point = end_pos, color = vmath.vector4(1, 1, 1, 0.3)})
     end
 end

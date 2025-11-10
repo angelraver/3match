@@ -2,12 +2,20 @@ local B = require "scripts.basics"
 local C = require "scripts.config"
 local M = require("scripts.manager")
 local grid_manager = require "scripts.grid_manager"
+local level_config = require "scripts.level_config"
 
 function init(self)
     msg.post(".", "acquire_input_focus")
     
-    -- Initialize the grid with balls
-    grid_manager.init_grid(self)
+    -- Get current world and level (default to world 1, level 1)
+    local current_world = M.current_world or 1
+    local current_level = M.current_level or 1
+    
+    -- Get level configuration (grid size and available balls)
+    local level_data = level_config.get_grid_size(current_world, current_level)
+    
+    -- Initialize the grid with the configured size and ball types
+    grid_manager.init_grid(self, level_data.x, level_data.y, level_data.b)
 end
 
 function on_input(self, action_id, action)
