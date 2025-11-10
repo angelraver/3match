@@ -77,15 +77,119 @@ function M.init_grid(self, cols, rows, ball_types)
     M.spawn_balls(self)
 end
 
--- Spawn random balls in the grid using available ball types
+-- Check if placing a ball at position would create a match
+function M.would_create_match(self, x, y, ball_type)
+    -- Temporarily set the ball type
+    local original_type = self.grid[y][x].ball_type
+    self.grid[y][x].ball_type = ball_type
+    
+    local creates_match = false
+    
+    -- Check horizontal
+    local h_count = 1
+    -- Check left
+    local check_x = x - 1
+    while check_x >= 1 and self.grid[y][check_x].ball_type == ball_type do
+        h_count = h_count + 1
+        check_x = check_x - 1
+    end
+    -- Check right
+    check_x = x + 1
+    while check_x <= M.grid_cols and self.grid[y][check_x].ball_type == ball_type do
+        h_count = h_count + 1
+        check_x = check_x + 1
+    end
+    if h_count >= 3 then
+        creates_match = true
+    end
+    
+    -- Check vertical
+    if not creates_match then
+        local v_count = 1
+        -- Check up
+        local check_y = y - 1
+        while check_y >= 1 and self.grid[check_y][x].ball_type == ball_type do
+            v_count = v_count + 1
+            check_y = check_y - 1
+        end
+        -- Check down
+        check_y = y + 1
+        while check_y <= M.grid_rows and self.grid[check_y][x].ball_type == ball_type do
+            v_count = v_count + 1
+            check_y = check_y + 1
+        end
+        if v_count >= 3 then
+            creates_match = true
+        end
+    end
+    
+    -- Check diagonal (top-left to bottom-right)
+    if not creates_match then
+        local d1_count = 1
+        -- Check up-left
+        check_x, check_y = x - 1, y - 1
+        while check_x >= 1 and check_y >= 1 and self.grid[check_y][check_x].ball_type == ball_type do
+            d1_count = d1_count + 1
+            check_x = check_x - 1
+            check_y = check_y - 1
+        end
+        -- Check down-right
+        check_x, check_y = x + 1, y + 1
+        while check_x <= M.grid_cols and check_y <= M.grid_rows and self.grid[check_y][check_x].ball_type == ball_type do
+            d1_count = d1_count + 1
+            check_x = check_x + 1
+            check_y = check_y + 1
+        end
+        if d1_count >= 3 then
+            creates_match = true
+        end
+    end
+    
+    -- Check diagonal (top-right to bottom-left)
+    if not creates_match then
+        local d2_count = 1
+        -- Check up-right
+        check_x, check_y = x + 1, y - 1
+        while check_x <= M.grid_cols and check_y >= 1 and self.grid[check_y][check_x].ball_type == ball_type do
+            d2_count = d2_count + 1
+            check_x = check_x + 1
+            check_y = check_y - 1
+        end
+        -- Check down-left
+        check_x, check_y = x - 1, y + 1
+        while check_x >= 1 and check_y <= M.grid_rows and self.grid[check_y][check_x].ball_type == ball_type do
+            d2_count = d2_count + 1
+            check_x = check_x - 1
+            check_y = check_y + 1
+        end
+        if d2_count >= 3 then
+            creates_match = true
+        end
+    end
+    
+    -- Restore original type
+    self.grid[y][x].ball_type = original_type
+    
+    return creates_match
+end
+
+-- Spawn random balls in the grid using available ball types, preventing initial matches
 function M.spawn_balls(self)
     for y = 1, M.grid_rows do
         for x = 1, M.grid_cols do
-            -- Pick a random ball type from available balls
-            local random_index = math.random(1, #self.available_balls)
-            local ball_type = self.available_balls[random_index]
-            local factory_url = M.BALL_FACTORIES[ball_type]
+            local ball_type = nil
+            local attempts = 0
+            local max_attempts = 50
             
+            -- Try to find a ball type that doesn't create a match
+            repeat
+                local random_index = math.random(1, #self.available_balls)
+                ball_type = self.available_balls[random_index]
+                attempts = attempts + 1
+            until not M.would_create_match(self, x, y, ball_type) or attempts >= max_attempts
+            
+            -- If we couldn't find a non-matching ball after many attempts, just use it anyway
+            local factory_url = M.BALL_FACTORIES[ball_type]
             local pos = M.grid_to_world(x, y)
             local ball_id = factory.create(factory_url, pos)
             
@@ -158,6 +262,152 @@ function M.is_valid_position(x, y)
     return x >= 1 and x <= M.grid_cols and y >= 1 and y <= M.grid_rows
 end
 
+-- Check for matches in a line (horizontal, vertical, or diagonal)
+function M.check_line_matches(self, positions)
+    local matches = {}
+    local i = 1
+    
+    while i <= #positions do
+        local start_pos = positions[i]
+        local ball_type = self.grid[start_pos.y][start_pos.x].ball_type
+        local count = 1
+        local match_positions = { start_pos }
+        
+        -- Count consecutive matches
+        local j = i + 1
+        while j <= #positions do
+            local pos = positions[j]
+            if self.grid[pos.y][pos.x].ball_type == ball_type then
+                count = count + 1
+                table.insert(match_positions, pos)
+                j = j + 1
+            else
+                break
+            end
+        end
+        
+        -- If 3 or more matches, add to results
+        if count >= 3 then
+            for _, pos in ipairs(match_positions) do
+                matches[pos.y .. "_" .. pos.x] = pos
+            end
+        end
+        
+        i = j > i + 1 and j or i + 1
+    end
+    
+    return matches
+end
+
+-- Find all matches on the board
+function M.find_matches(self)
+    local all_matches = {}
+    
+    -- Check horizontal matches
+    for y = 1, M.grid_rows do
+        local positions = {}
+        for x = 1, M.grid_cols do
+            table.insert(positions, {x = x, y = y})
+        end
+        local matches = M.check_line_matches(self, positions)
+        for key, pos in pairs(matches) do
+            all_matches[key] = pos
+        end
+    end
+    
+    -- Check vertical matches
+    for x = 1, M.grid_cols do
+        local positions = {}
+        for y = 1, M.grid_rows do
+            table.insert(positions, {x = x, y = y})
+        end
+        local matches = M.check_line_matches(self, positions)
+        for key, pos in pairs(matches) do
+            all_matches[key] = pos
+        end
+    end
+    
+    -- Check diagonal matches (top-left to bottom-right)
+    for start_y = 1, M.grid_rows do
+        local positions = {}
+        local x, y = 1, start_y
+        while x <= M.grid_cols and y <= M.grid_rows do
+            table.insert(positions, {x = x, y = y})
+            x = x + 1
+            y = y + 1
+        end
+        if #positions >= 3 then
+            local matches = M.check_line_matches(self, positions)
+            for key, pos in pairs(matches) do
+                all_matches[key] = pos
+            end
+        end
+    end
+    
+    for start_x = 2, M.grid_cols do
+        local positions = {}
+        local x, y = start_x, 1
+        while x <= M.grid_cols and y <= M.grid_rows do
+            table.insert(positions, {x = x, y = y})
+            x = x + 1
+            y = y + 1
+        end
+        if #positions >= 3 then
+            local matches = M.check_line_matches(self, positions)
+            for key, pos in pairs(matches) do
+                all_matches[key] = pos
+            end
+        end
+    end
+    
+    -- Check diagonal matches (top-right to bottom-left)
+    for start_y = 1, M.grid_rows do
+        local positions = {}
+        local x, y = M.grid_cols, start_y
+        while x >= 1 and y <= M.grid_rows do
+            table.insert(positions, {x = x, y = y})
+            x = x - 1
+            y = y + 1
+        end
+        if #positions >= 3 then
+            local matches = M.check_line_matches(self, positions)
+            for key, pos in pairs(matches) do
+                all_matches[key] = pos
+            end
+        end
+    end
+    
+    for start_x = M.grid_cols - 1, 1, -1 do
+        local positions = {}
+        local x, y = start_x, 1
+        while x >= 1 and y <= M.grid_rows do
+            table.insert(positions, {x = x, y = y})
+            x = x - 1
+            y = y + 1
+        end
+        if #positions >= 3 then
+            local matches = M.check_line_matches(self, positions)
+            for key, pos in pairs(matches) do
+                all_matches[key] = pos
+            end
+        end
+    end
+    
+    return all_matches
+end
+
+-- Remove matched balls
+function M.remove_matches(self, matches)
+    for key, pos in pairs(matches) do
+        local ball = self.grid[pos.y][pos.x]
+        if ball.id then
+            go.delete(ball.id)
+            ball.id = nil
+            ball.ball_type = nil
+        end
+    end
+end
+
 -- Swap two balls in the grid
 function M.swap_balls(self, x1, y1, x2, y2)
     if not M.is_valid_position(x1, y1) or not M.is_valid_position(x2, y2) then
@@ -183,6 +433,14 @@ function M.swap_balls(self, x1, y1, x2, y2)
     
     go.animate(ball1.id, "position", go.PLAYBACK_ONCE_FORWARD, pos1, go.EASING_OUTCUBIC, 0.2)
     go.animate(ball2.id, "position", go.PLAYBACK_ONCE_FORWARD, pos2, go.EASING_OUTCUBIC, 0.2)
+    
+    -- Check for matches after swap animation completes
+    timer.delay(0.25, false, function()
+        local matches = M.find_matches(self)
+        if next(matches) then
+            M.remove_matches(self, matches)
+        end
+    end)
     
     return true
 end
