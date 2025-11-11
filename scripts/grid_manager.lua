@@ -525,7 +525,7 @@ function M.move_ball(self, from_x, from_y, to_x, to_y)
     go.animate(ball.id, "position", go.PLAYBACK_ONCE_FORWARD, pos, go.EASING_OUTCUBIC, 0.3)
 end
 
--- Fill empty border spaces with new balls
+-- Fill empty border spaces with new balls spawning from outside the grid
 function M.fill_empty_spaces(self)
     local center_y = (M.grid_rows + 1) / 2
     
@@ -538,11 +538,25 @@ function M.fill_empty_spaces(self)
                 local ball_type = self.available_balls[random_index]
                 local factory_url = M.BALL_FACTORIES[ball_type]
                 
-                local pos = M.grid_to_world(x, y)
-                local ball_id = factory.create(factory_url, pos)
+                -- Determine spawn position outside the grid
+                local spawn_y
+                if y < center_y then
+                    -- Above center: spawn above the grid
+                    spawn_y = 0
+                else
+                    -- Below center: spawn below the grid
+                    spawn_y = M.grid_rows + 1
+                end
+                
+                local spawn_pos = M.grid_to_world(x, spawn_y)
+                local ball_id = factory.create(factory_url, spawn_pos)
                 
                 self.grid[y][x].id = ball_id
                 self.grid[y][x].ball_type = ball_type
+                
+                -- Animate to final position using gravity effect
+                local final_pos = M.grid_to_world(x, y)
+                go.animate(ball_id, "position", go.PLAYBACK_ONCE_FORWARD, final_pos, go.EASING_OUTCUBIC, 0.3)
             end
         end
     end
