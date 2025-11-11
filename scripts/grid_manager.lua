@@ -396,15 +396,178 @@ function M.find_matches(self)
     return all_matches
 end
 
--- Remove matched balls
+-- Remove matched balls with shrinking animation
 function M.remove_matches(self, matches)
     for key, pos in pairs(matches) do
         local ball = self.grid[pos.y][pos.x]
         if ball.id then
-            go.delete(ball.id)
+            -- Animate scale to 0 (shrink to center)
+            go.animate(ball.id, "scale", go.PLAYBACK_ONCE_FORWARD, vmath.vector3(0, 0, 0), go.EASING_INCUBIC, 0.4, 0, function()
+                -- Delete after animation completes
+                go.delete(ball.id)
+            end)
+            
+            -- Mark as removed immediately in grid
             ball.id = nil
             ball.ball_type = nil
         end
+    end
+end
+
+-- Apply gravity from center of grid
+function M.apply_gravity(self)
+    local center_y = (M.grid_rows + 1) / 2
+    
+    -- Process each column
+    for x = 1, M.grid_cols do
+        -- Find empty spaces and balls in this column
+        local empty_spaces = {}
+        local balls = {}
+        
+        for y = 1, M.grid_rows do
+            if not self.grid[y][x].id then
+                table.insert(empty_spaces, y)
+            else
+                table.insert(balls, y)
+            end
+        end
+        
+        -- If there are empty spaces, apply gravity
+        if #empty_spaces > 0 then
+            -- Separate balls above and below center
+            local balls_above_center = {}
+            local balls_below_center = {}
+            
+            for _, y in ipairs(balls) do
+                if y < center_y then
+                    table.insert(balls_above_center, y)
+                else
+                    table.insert(balls_below_center, y)
+                end
+            end
+            
+            -- Move balls above center downward to fill gaps above center
+            for i = #balls_above_center, 1, -1 do
+                local ball_y = balls_above_center[i]
+                -- Find the nearest empty space below this ball but above/at center
+                local target_y = nil
+                for _, empty_y in ipairs(empty_spaces) do
+                    if empty_y > ball_y and empty_y <= center_y then
+                        if not target_y or empty_y < target_y then
+                            target_y = empty_y
+                        end
+                    end
+                end
+                
+                if target_y then
+                    -- Move ball down
+                    M.move_ball(self, x, ball_y, x, target_y)
+                    -- Remove this empty space from list
+                    for j, empty_y in ipairs(empty_spaces) do
+                        if empty_y == target_y then
+                            table.remove(empty_spaces, j)
+                            table.insert(empty_spaces, ball_y)
+                            break
+                        end
+                    end
+                end
+            end
+            
+            -- Move balls below center upward to fill gaps below center
+            for i = 1, #balls_below_center do
+                local ball_y = balls_below_center[i]
+                -- Find the nearest empty space above this ball but below/at center
+                local target_y = nil
+                for _, empty_y in ipairs(empty_spaces) do
+                    if empty_y < ball_y and empty_y >= center_y then
+                        if not target_y or empty_y > target_y then
+                            target_y = empty_y
+                        end
+                    end
+                end
+                
+                if target_y then
+                    -- Move ball up
+                    M.move_ball(self, x, ball_y, x, target_y)
+                    -- Remove this empty space from list
+                    for j, empty_y in ipairs(empty_spaces) do
+                        if empty_y == target_y then
+                            table.remove(empty_spaces, j)
+                            table.insert(empty_spaces, ball_y)
+                            break
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- Move a ball from one position to another
+function M.move_ball(self, from_x, from_y, to_x, to_y)
+    local ball = self.grid[from_y][from_x]
+    
+    -- Update grid
+    self.grid[to_y][to_x] = ball
+    self.grid[from_y][from_x] = {
+        id = nil,
+        ball_type = nil,
+        x = from_x,
+        y = from_y
+    }
+    
+    -- Update ball coordinates
+    ball.x = to_x
+    ball.y = to_y
+    
+    -- Animate to new position
+    local pos = M.grid_to_world(to_x, to_y)
+    go.animate(ball.id, "position", go.PLAYBACK_ONCE_FORWARD, pos, go.EASING_OUTCUBIC, 0.3)
+end
+
+-- Fill empty border spaces with new balls
+function M.fill_empty_spaces(self)
+    local center_y = (M.grid_rows + 1) / 2
+    
+    for x = 1, M.grid_cols do
+        -- Find empty spaces at borders
+        for y = 1, M.grid_rows do
+            if not self.grid[y][x].id then
+                -- Spawn new ball
+                local random_index = math.random(1, #self.available_balls)
+                local ball_type = self.available_balls[random_index]
+                local factory_url = M.BALL_FACTORIES[ball_type]
+                
+                local pos = M.grid_to_world(x, y)
+                local ball_id = factory.create(factory_url, pos)
+                
+                self.grid[y][x].id = ball_id
+                self.grid[y][x].ball_type = ball_type
+            end
+        end
+    end
+end
+
+-- Check for cascading matches (chain reactions)
+function M.check_cascading_matches(self)
+    local matches = M.find_matches(self)
+    if next(matches) then
+        M.remove_matches(self, matches)
+        
+        -- Apply gravity after balls finish shrinking animation (0.4s)
+        timer.delay(0.4, false, function()
+            M.apply_gravity(self)
+            
+            -- Fill and check again
+            timer.delay(0.35, false, function()
+                M.fill_empty_spaces(self)
+                
+                -- Recursively check for more matches
+                timer.delay(0.1, false, function()
+                    M.check_cascading_matches(self)
+                end)
+            end)
+        end)
     end
 end
 
@@ -439,6 +602,21 @@ function M.swap_balls(self, x1, y1, x2, y2)
         local matches = M.find_matches(self)
         if next(matches) then
             M.remove_matches(self, matches)
+            
+            -- Apply gravity after balls finish shrinking animation (0.4s)
+            timer.delay(0.4, false, function()
+                M.apply_gravity(self)
+                
+                -- Fill empty spaces and check for cascading matches
+                timer.delay(0.35, false, function()
+                    M.fill_empty_spaces(self)
+                    
+                    -- Check for new matches after refill
+                    timer.delay(0.1, false, function()
+                        M.check_cascading_matches(self)
+                    end)
+                end)
+            end)
         end
     end)
     
